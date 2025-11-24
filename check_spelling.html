@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Minions — Real‑Time Writer</title>
+  <style>
+    :root{
+      --bg1:#fbe6f4; 
+      --bg2:#efe6fb; 
+      --ink:#2b1e33;
+      --muted:#7a5b8c;
+      --accent:#a46be3; 
+      --accent-2:#ff9bd2; 
+      --ok:#12a375; --warn:#ffb703; --bad:#d64571;
+      --card:#ffffff;
+      --shadow:0 10px 30px rgba(67, 0, 86, .12);
+      --radius:22px;
+    }
+
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Noto Sans", "Apple Color Emoji", "Segoe UI Emoji";
+      color:var(--ink);
+      background: radial-gradient(1200px 800px at 20% 10%, var(--bg2), transparent 60%),
+                  radial-gradient(1200px 900px at 85% 15%, var(--bg1), transparent 60%),
+                  linear-gradient(180deg, #fff, #fff0);
+    }
+
+    .wrap{max-width:1100px;margin:32px auto;padding:20px}
+    header{display:flex;align-items:center;gap:14px;margin-bottom:18px}
+    .logo{
+      width:46px;height:46px;display:grid;place-items:center;border-radius:14px;
+      background: conic-gradient(from 210deg at 50% 50%, var(--accent), var(--accent-2));
+      color:white; font-weight:700; box-shadow:var(--shadow);
+    }
+    h1{font-size: clamp(20px, 2.5vw, 28px);margin:0 0 2px 0;letter-spacing:.3px}
+    .sub{color:var(--muted);font-size:14px}
+
+    .card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+    .toolbar{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid #f1e6fb}
+    .left, .right{display:flex;align-items:center;gap:8px}
+    .btn{
+      border:0; padding:10px 14px; border-radius:14px; cursor:pointer; font-weight:600;
+      background:linear-gradient(135deg, var(--accent), var(--accent-2)); color:#fff; box-shadow: var(--shadow);
+      transition:.2s transform ease, .2s box-shadow ease; white-space:nowrap
+    }
+    .btn.small{padding:8px 12px;font-size:13px;border-radius:12px}
+    .btn.ghost{background:#f7edff;color:#6b40a8}
+    .btn:active{transform:translateY(1px)}
+
+    .editor{
+      min-height:340px; line-height:1.75; padding:16px 18px; outline:none; font-size:16px;
+      caret-color:var(--accent); word-break:break-word;
+    }
+    .editor:empty:before{content:attr(data-placeholder); color:#9b7fb6}
+
+    .footer{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:10px 14px;border-top:1px solid #f1e6fb;background:#fff}
+    .badges{display:flex;gap:8px;flex-wrap:wrap}
+    .badge{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:6px 10px;font-size:12px;background:#f6f0ff;color:#5d3a86}
+    .dot{width:8px;height:8px;border-radius:50%}
+
+    
+    .misspelled{position:relative; cursor:pointer}
+    .misspelled::after{
+      content:""; position:absolute; left:0; right:0; bottom:0; height:2px;
+      background: repeating-linear-gradient(90deg, var(--bad), var(--bad) 8px, transparent 8px, transparent 14px);
+    }
+    .warning{background:linear-gradient(transparent 70%, rgba(255,183,3,.35) 0)}
+
+   
+    .popover{position:fixed; z-index:1000; background:#fff; border:1px solid #f0e6fb; border-radius:14px; box-shadow:var(--shadow); min-width:220px; overflow:hidden}
+    .pop-head{padding:8px 10px; font-size:12px; color:#6b40a8; background:#fbf7ff}
+    .pop-list{max-height:220px; overflow:auto}
+    .pop-item{display:flex;align-items:center;gap:8px;padding:10px 12px;cursor:pointer}
+    .pop-item:hover{background:#faf3ff}
+    .pop-foot{display:flex;gap:8px;justify-content:space-between;padding:8px 10px;background:#fff}
+    .kbd{font:12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background:#f2eaff;border:1px solid #eadfff;padding:2px 6px;border-radius:8px;color:#5d3a86}
+
+    .hidden{display:none}
+    .sep{height:1px;background:#f2e6ff;margin:4px 0}
+
+    @media (max-width:640px){
+      .editor{min-height:260px}
+      .toolbar{flex-direction:column;align-items:stretch;gap:12px}
+      .right{justify-content:space-between}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="logo">Gru</div>
+      <div>
+        <h1>Minions – Real‑Time Character Counting & Smart Spelling</h1>
+        <div class="sub">Type below...</div>
+      </div>
+    </header>
+
+    <section class="card" role="region" aria-label="Editor">
+      <div class="toolbar">
+        <div class="left">
+          <button class="btn small" id="clearBtn" title="Clear (Ctrl+K)">Clear</button>
+          <button class="btn small ghost" id="downloadBtn" title="Download .txt">Download</button>
+        </div>
+        <div class="right">
+          <span class="badge" title="Characters"><span class="dot" style="background:var(--accent)"></span><b id="charCount">0</b>&nbsp;chars</span>
+          <span class="badge" title="Words"><span class="dot" style="background:var(--accent-2)"></span><b id="wordCount">0</b>&nbsp;words</span>
+          <span class="badge" title="Issues found"><span class="dot" style="background:var(--bad)"></span><b id="issueCount">0</b>&nbsp;issues</span>
+        </div>
+      </div>
+
+      <div id="editor" class="editor" contenteditable spellcheck="false" data-placeholder="Write something ……………………"></div>
+
+      <div class="footer">
+        <div class="badges">
+          <span class="badge"><span class="dot" style="background:var(--bad)"></span> Spelling</span>
+          <span class="badge"><span class="dot" style="background:var(--warn)"></span> Style (double spaces, repeats)</span>
+          <span class="badge"><span class="dot" style="background:var(--ok)"></span> Live counters</span>
+        </div>
+        <div class="sub">Tip: Click a pink‑underlined word to fix • Press <span class="kbd">Esc</span> to close popup</div>
+      </div>
+    </section>
+  </div>
+
+  <div id="popover" class="popover hidden" role="dialog" aria-modal="true" aria-label="Suggestions">
+    <div class="pop-head">Suggestions</div>
+    <div class="pop-list" id="popList"></div>
+    <div class="sep"></div>
+    <div class="pop-foot">
+      <button class="btn small ghost" id="ignoreBtn">Ignore</button>
+      <button class="btn small" id="addBtn">Add to dictionary</button>
+    </div>
+  </div>
+
+  <script>
+   
+    const DICT = new Set((`the,be,of,and,a,to,in,have,it,I,that,for,you,he,with,on,do,say,this,they,at,but,we,his,from,that,not,by,she,or,as,what,go,their,can,who,get,if,would,her,all,my,make,about,know,will,up,one,time,there,year,so,think,when,which,them,some,me,people,take,out,into,just,see,him,your,come,could,now,than,like,other,how,then,its,our,two,more,these,want,way,look,first,also,new,because,day,more,use,no,man,find,here,thing,give,many,well,only,those,tell,very,even,back,any,good,woman,through,life,child,work,down,may,after,should,call,world,over,school,still,try,in,as,last,ask,need,too,feel,three,when,state,never,become,between,high,really,something,most,another,much,family,own,out,leave,put,old,while,mean,on,keep,student,why,let,great,same,big,group,begin,seem,country,help,talk,where,turn,problem,every,start,hand,might,American,show,part,about,against,place,over,such,again,few,case,most,week,company,where,system,each,right,program,hear,so,question,during,work,play,government,run,small,number,off,always,move,like,night,live,Mr,point,believe,hold,today,bring,happen,next,without,before,large,all,million,must,home,under,water,room,write,mother,area,national,money,story,young,fact,month,different,lot,study,book,eye,job,word,though,business,issue,side,kind,head,house,service,friend,father,power,hour,game,line,end,among,ever,stand,bad,lose,however,member,pay,law,meet,car,city,almost,include,continue,set,later,community,much,name,once,white,least,president,learn,real,change,team,minute,best,several,idea,kid,body,information,nothing,ago,lead,social,understand,whether,watch,together,follow,parent,stop,face,anything,create,public,already,speak,others,read,level,allow,add,office,spend,door,health,person,art,sure,such,war,history,party,within,grow,result,open,morning,walk,reason,low,win,research,girl,guy,early,food,before,moment,himself,air,teacher,force,offer,enough,both,education,across,although,remember,foot,second,boy,maybe,toward,able,age,policy,everything,love,process,music,market,sense,service,area,activity,road,table,hard,experience,include,behind,reach,local,kill,six,remain,though,describe,available,especially,strong,half,language,often,until,choose,far,teacher,student,design,build,web,code,html,css,javascript,modern,style,color,purple,pink,correct,grammar,spell,spelling,suggest,click,wrong,like,write,app,real,time,character,count,counter,download,clear,word,words,letter,letters,auto,space,double,repeated,repeat,capital,capitalize,sentence,tool,tools,smart,fast,quick,soft,easy,beautiful,clean,polish,typo,fix,replace,editor,edit,type,text,typing`)
+      .split(',').map(w=>w.trim()).filter(Boolean));
+
+    // User session custom dictionary
+    const USER_DICT = new Set();
+
+    
+    const editor = document.getElementById('editor');
+    const charCount = document.getElementById('charCount');
+    const wordCount = document.getElementById('wordCount');
+    const issueCount = document.getElementById('issueCount');
+    const pop = document.getElementById('popover');
+    const popList = document.getElementById('popList');
+    const addBtn = document.getElementById('addBtn');
+    const ignoreBtn = document.getElementById('ignoreBtn');
+
+    let currentTargetSpan = null;
+
+    const tokenize = (plain) => {
+      return plain.match(/[A-Za-z']+|[^A-Za-z']+/g) || [];
+    };
+
+    function levenshtein(a,b){
+      a=a.toLowerCase(); b=b.toLowerCase();
+      const m=a.length, n=b.length; const dp=Array.from({length:m+1},()=>Array(n+1).fill(0));
+      for(let i=0;i<=m;i++) dp[i][0]=i; for(let j=0;j<=n;j++) dp[0][j]=j;
+      for(let i=1;i<=m;i++){
+        for(let j=1;j<=n;j++){
+          const cost = a[i-1]===b[j-1]?0:1;
+          dp[i][j]=Math.min(
+            dp[i-1][j]+1,
+            dp[i][j-1]+1,
+            dp[i-1][j-1]+cost
+          );
+        }
+      }
+      return dp[m][n];
+    }
+
+    function suggest(word){
+      const wl = Array.from(new Set([...DICT, ...USER_DICT]));
+      const candidates = [];
+      for(const w of wl){
+        if (!w || Math.abs(w.length - word.length) > 2) continue;
+        const d = levenshtein(word, w);
+        if (d <= 2) candidates.push({w, d});
+      }
+      candidates.sort((a,b)=>a.d-b.d || a.w.localeCompare(b.w));
+      const uniq=[]; const seen=new Set();
+      for(const c of candidates){ if(!seen.has(c.w)){ uniq.push(c.w); seen.add(c.w);} if(uniq.length>=8) break; }
+      
+      if(uniq.length<3){
+        const base = word.toLowerCase();
+        uniq.push(base);
+        uniq.push(base.replace(/s$/,''));
+        uniq.push(base+"s");
+        uniq.push(base[0]?.toUpperCase()+base.slice(1));
+      }
+      return Array.from(new Set(uniq)).slice(0,8);
+    }
+
+    function isWordKnown(w){
+      if(USER_DICT.has(w.toLowerCase())) return true;
+      if(DICT.has(w.toLowerCase())) return true;
+      
+      if(/^[A-Z][a-z]+$/.test(w)) return true;
+      
+      if(/^(https?:\/\/|www\.)/.test(w) || /@/.test(w)) return true;
+      return false;
+    }
+
+    function analyzeAndRender(){
+      const plain = editor.innerText; 
+      // Counters
+      charCount.textContent = plain.length;
+      wordCount.textContent = (plain.trim().match(/[A-Za-z']+/g) || []).length;
+
+    
+      const toks = tokenize(plain);
+      let html = '';
+      let lastWord = '';
+      let issues = 0;
+
+      for(let i=0;i<toks.length;i++){
+        const t = toks[i];
+        if(/[A-Za-z']+/.test(t)){
+        
+          let repetition = (lastWord && lastWord.toLowerCase()===t.toLowerCase());
+          
+          if(/^(a|A)$/.test(lastWord) && /^[aeiouAEIOU]/.test(t)) repetition = true;
+          if(/^(an|An)$/.test(lastWord) && /^[^aeiouAEIOU]/.test(t)) repetition = true;
+
+          if(!isWordKnown(t)){
+            html += `<span class="misspelled" data-word="${t}">${t}</span>`;
+            issues++;
+          } else if (repetition){
+            html += `<span class="warning" title="Possible style issue">${t}</span>`;
+            issues++;
+          } else {
+            html += t;
+          }
+          lastWord = t;
+        } else {
+          
+          if(t === '  '){ html += '<span class="warning" title="Double space">&nbsp;&nbsp;</span>'; issues++; }
+          else {
+            html += t
+              .replaceAll('\n','<br>')
+              .replaceAll('\t','&nbsp;&nbsp;&nbsp;&nbsp;');
+          }
+          if(/\n/.test(t)) lastWord='';
+        }
+      }
+
+      editor.innerHTML = html || '';
+      issueCount.textContent = issues;
+      bindClickHandlers();
+      placeCaretAtEnd(editor);
+    }
+
+    
+    function placeCaretAtEnd(el){
+      el.focus();
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      range.collapse(false);
+      const sel = window.getSelection();
+      sel.removeAllRanges(); sel.addRange(range);
+    }
+
+    function bindClickHandlers(){
+      document.querySelectorAll('.misspelled').forEach(sp=>{
+        sp.addEventListener('click', (e)=>{
+          e.stopPropagation();
+          openPopover(sp);
+        });
+      });
+    }
+
+    function openPopover(target){
+      currentTargetSpan = target;
+      const word = target.dataset.word || target.textContent;
+      const items = suggest(word);
+      // Fill list
+      popList.innerHTML = '';
+      items.forEach(s=>{
+        const row = document.createElement('div');
+        row.className='pop-item';
+        row.textContent = s;
+        row.addEventListener('click', ()=>applySuggestion(s));
+        popList.appendChild(row);
+      });
+
+      // Position near target
+      const rect = target.getBoundingClientRect();
+      const top = rect.bottom + 8; 
+      const left = Math.min(rect.left, window.innerWidth - 260);
+      pop.style.top = Math.min(top, window.innerHeight - 260) + 'px';
+      pop.style.left = Math.max(12, left) + 'px';
+      pop.classList.remove('hidden');
+    }
+
+    function closePopover(){
+      pop.classList.add('hidden');
+      currentTargetSpan=null;
+    }
+
+    function applySuggestion(s){
+      if(!currentTargetSpan) return;
+      currentTargetSpan.outerHTML = s;
+      closePopover();
+      analyzeAndRender();
+    }
+
+    addBtn.addEventListener('click', ()=>{
+      if(!currentTargetSpan) return;
+      const w = (currentTargetSpan.dataset.word||'').toLowerCase();
+      if(w){ USER_DICT.add(w); }
+      closePopover();
+      analyzeAndRender();
+    });
+    ignoreBtn.addEventListener('click', ()=>{ closePopover(); });
+
+    
+    editor.addEventListener('input', debounce(analyzeAndRender, 120));
+    editor.addEventListener('keydown', (e)=>{
+      if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='k'){ e.preventDefault(); editor.innerText=''; analyzeAndRender(); }
+      if(e.key==='Escape'){ closePopover(); }
+    });
+    document.addEventListener('click', (e)=>{
+      if(!pop.contains(e.target)) closePopover();
+    });
+
+    // Toolbar
+    document.getElementById('clearBtn').addEventListener('click', ()=>{ editor.innerText=''; analyzeAndRender(); });
+    document.getElementById('downloadBtn').addEventListener('click', ()=>{
+      const blob = new Blob([editor.innerText], {type:'text/plain'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'minions_text.txt';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+
+    function debounce(fn,ms){ let t; return (...args)=>{ clearTimeout(t); t=setTimeout(()=>fn.apply(this,args),ms); } }
+
+    // example text
+    editor.innerText = "This is a real time charachter counter with spel cheking. Click any pink underline to fix!  Also  note repeated repeated words.";
+    analyzeAndRender();
+  </script>
+</body>
+</html>
